@@ -1,0 +1,1092 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Оценка звонка</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+  :root{
+    --bg: #0a0f1c;
+    --bg-2: #0d1428;
+    --panel: #121b31;
+    --panel-2: #182342;
+    --line: #23304f;
+    --text: #e9edf7;
+    --muted: #8391b5;
+    --gold: #f4b93e;
+    --gold-2: #ffd873;
+    --teal: #33d6a6;
+    --red: #ff6b6b;
+    --radius: 20px;
+  }
+
+  *{ box-sizing: border-box; }
+
+  html,body{
+    margin:0; padding:0; min-height:100vh;
+    background:
+      radial-gradient(1100px 700px at 15% -10%, #16234a 0%, transparent 60%),
+      radial-gradient(900px 600px at 110% 10%, #1a1030 0%, transparent 55%),
+      var(--bg);
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,h2,h3,.display{
+    font-family: 'Space Grotesk', sans-serif;
+  }
+
+  .wrap{
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 48px 20px 80px;
+  }
+
+  /* ---------- HEADER : incoming call signature ---------- */
+  .call-header{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    text-align:center;
+    margin-bottom: 44px;
+  }
+
+  .ring-wrap{
+    position: relative;
+    width: 92px; height: 92px;
+    display:flex; align-items:center; justify-content:center;
+    margin-bottom: 22px;
+  }
+
+  .ring-wrap::before, .ring-wrap::after{
+    content:"";
+    position:absolute;
+    inset:0;
+    border-radius:50%;
+    border: 1.5px solid rgba(51,214,166,0.55);
+    animation: pulse-ring 2.4s cubic-bezier(.4,0,.3,1) infinite;
+  }
+  .ring-wrap::after{ animation-delay: 1.2s; }
+
+  @keyframes pulse-ring{
+    0%   { transform: scale(0.8); opacity: 0.9; }
+    80%  { transform: scale(1.9); opacity: 0; }
+    100% { transform: scale(1.9); opacity: 0; }
+  }
+
+  .phone-core{
+    position:relative;
+    z-index:2;
+    width: 56px; height:56px;
+    border-radius: 50%;
+    background: linear-gradient(145deg, #1b2748, #101a33);
+    border: 1px solid var(--line);
+    display:flex; align-items:center; justify-content:center;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.05);
+  }
+
+  .phone-core svg{ width: 24px; height: 24px; stroke: var(--teal); }
+
+  .eyebrow{
+    font-size: 12px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--teal);
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+
+  .call-header h1{
+    font-size: 30px;
+    font-weight: 700;
+    margin: 0 0 8px;
+    letter-spacing: -0.01em;
+  }
+
+  .call-header p{
+    color: var(--muted);
+    font-size: 14.5px;
+    margin: 0;
+    max-width: 420px;
+    line-height: 1.5;
+  }
+
+  /* ---------- META FIELDS ---------- */
+  .meta-row{
+    margin-bottom: 28px;
+    max-width: 320px;
+  }
+
+  .field label{
+    display:block;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 7px;
+    letter-spacing: 0.03em;
+  }
+
+  .field input{
+    width:100%;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px 14px;
+    color: var(--text);
+    font-size: 14.5px;
+    font-family: inherit;
+    transition: border-color .2s ease, box-shadow .2s ease;
+  }
+  .field input:focus{
+    outline:none;
+    border-color: var(--teal);
+    box-shadow: 0 0 0 3px rgba(51,214,166,0.15);
+  }
+
+  /* ---------- CRITERIA CARDS ---------- */
+  .criteria{
+    display:flex;
+    flex-direction:column;
+    gap: 14px;
+    margin-bottom: 30px;
+  }
+
+  .crit-card{
+    background: linear-gradient(180deg, var(--panel-2), var(--panel));
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 20px 22px;
+    transition: border-color .25s ease, transform .25s ease;
+  }
+
+  .crit-card.rated{
+    border-color: rgba(244,185,62,0.35);
+  }
+
+  .crit-top{
+    display:flex;
+    align-items:flex-start;
+    justify-content:space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .crit-title{
+    display:flex;
+    align-items:center;
+    gap: 10px;
+  }
+
+  .crit-icon{
+    width: 34px; height:34px;
+    flex-shrink:0;
+    border-radius:10px;
+    display:flex; align-items:center; justify-content:center;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid var(--line);
+  }
+  .crit-icon svg{ width:17px; height:17px; stroke: var(--muted); transition: stroke .3s ease; }
+  .crit-card.rated .crit-icon svg{ stroke: var(--gold); }
+  .crit-card.rated .crit-icon{ background: rgba(244,185,62,0.08); border-color: rgba(244,185,62,0.3); }
+
+  .crit-title h3{
+    font-size: 15.5px;
+    margin: 0 0 2px;
+    font-weight: 600;
+  }
+  .crit-title span{
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  .crit-label-tag{
+    font-size: 12px;
+    color: var(--gold-2);
+    font-weight: 600;
+    opacity: 0;
+    transform: translateY(-4px);
+    transition: opacity .2s ease, transform .2s ease;
+    white-space: nowrap;
+  }
+  .crit-label-tag.show{ opacity:1; transform:translateY(0); }
+
+  .stars{
+    display:flex;
+    gap: 6px;
+  }
+
+  .star{
+    width: 34px; height: 34px;
+    cursor:pointer;
+    position:relative;
+  }
+
+  .star svg{
+    width:100%; height:100%;
+    fill: none;
+    stroke: var(--line);
+    stroke-width: 1.6;
+    transition: transform .18s cubic-bezier(.34,1.56,.64,1), fill .25s ease, stroke .25s ease;
+    transform-origin: center;
+  }
+
+  .star:hover svg{ transform: scale(1.14); }
+
+  .star.filled svg{
+    fill: var(--gold);
+    stroke: var(--gold-2);
+  }
+
+  .star.pop svg{
+    animation: pop 0.4s cubic-bezier(.34,1.56,.64,1);
+  }
+
+  @keyframes pop{
+    0%   { transform: scale(1); }
+    35%  { transform: scale(1.45) rotate(-8deg); }
+    65%  { transform: scale(0.92) rotate(4deg); }
+    100% { transform: scale(1) rotate(0); }
+  }
+
+  /* ---------- SUMMARY / GAUGE ---------- */
+  .summary{
+    display:flex;
+    align-items:center;
+    gap: 26px;
+    background: linear-gradient(135deg, #14213f, #0f1830);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 24px 26px;
+    margin-bottom: 26px;
+  }
+  @media (max-width: 520px){
+    .summary{ flex-direction:column; text-align:center; }
+  }
+
+  .gauge{
+    position: relative;
+    width: 96px; height: 96px;
+    flex-shrink:0;
+    border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+    background: conic-gradient(var(--gold) calc(var(--pct, 0) * 1%), #202b48 0);
+    transition: background 0.5s cubic-bezier(.4,0,.2,1);
+  }
+  .gauge::before{
+    content:"";
+    position:absolute;
+    width: 76px; height:76px;
+    border-radius:50%;
+    background: #0f1830;
+  }
+  .gauge-value{
+    position:relative;
+    z-index:2;
+    font-size: 22px;
+    font-weight:700;
+    font-family:'Space Grotesk', sans-serif;
+  }
+  .gauge-value small{
+    font-size: 12px;
+    color: var(--muted);
+    font-weight:500;
+  }
+
+  .summary-text h3{
+    margin:0 0 4px;
+    font-size: 16px;
+  }
+  .summary-text p{
+    margin:0;
+    font-size: 13.5px;
+    color: var(--muted);
+    line-height:1.5;
+  }
+
+  .summary-text .verdict{
+    color: var(--gold-2);
+    font-weight:600;
+  }
+
+  /* ---------- COMMENT ---------- */
+  .comment-field{ margin-bottom: 30px; }
+  .comment-field label{
+    display:block; font-size:12px; color:var(--muted); margin-bottom:7px;
+  }
+  .comment-field textarea{
+    width:100%;
+    min-height: 90px;
+    resize: vertical;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 14px;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 14px;
+    line-height:1.5;
+  }
+  .comment-field textarea:focus{
+    outline:none;
+    border-color: var(--teal);
+    box-shadow: 0 0 0 3px rgba(51,214,166,0.15);
+  }
+
+  /* ---------- SUBMIT ---------- */
+  .submit-btn{
+    width:100%;
+    padding: 16px;
+    border-radius: 14px;
+    border:none;
+    background: linear-gradient(135deg, var(--teal), #24b58c);
+    color: #06120e;
+    font-size: 15.5px;
+    font-weight: 700;
+    font-family: inherit;
+    cursor:pointer;
+    letter-spacing: 0.01em;
+    transition: transform .15s ease, box-shadow .25s ease, opacity .2s ease;
+    box-shadow: 0 10px 30px rgba(51,214,166,0.18);
+  }
+  .submit-btn:hover{ transform: translateY(-1px); box-shadow: 0 14px 34px rgba(51,214,166,0.28); }
+  .submit-btn:active{ transform: translateY(0); }
+  .submit-btn:disabled{
+    opacity: 0.45;
+    cursor:not-allowed;
+    box-shadow:none;
+    transform:none;
+  }
+
+  /* ---------- SUCCESS TOAST ---------- */
+  .toast{
+    position: fixed;
+    left:50%;
+    bottom: 30px;
+    transform: translateX(-50%) translateY(20px);
+    background: #142a22;
+    border: 1px solid rgba(51,214,166,0.4);
+    color: #d8fff0;
+    padding: 14px 22px;
+    border-radius: 14px;
+    font-size: 14px;
+    font-weight:600;
+    display:flex;
+    align-items:center;
+    gap:10px;
+    opacity:0;
+    pointer-events:none;
+    transition: opacity .35s ease, transform .35s ease;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.4);
+    z-index: 20;
+  }
+  .toast.show{
+    opacity:1;
+    transform: translateX(-50%) translateY(0);
+  }
+  .toast svg{ width:18px; height:18px; stroke: var(--teal); flex-shrink:0; }
+
+  /* ---------- FOOTER LINK ---------- */
+  .footer-link{
+    display:flex;
+    justify-content:center;
+    margin-top: 8px;
+  }
+  .footer-link button{
+    background:none;
+    border:none;
+    color: var(--muted);
+    font-size: 12.5px;
+    font-family: inherit;
+    cursor:pointer;
+    padding: 8px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-color: transparent;
+    transition: color .2s ease, text-decoration-color .2s ease;
+  }
+  .footer-link button:hover{
+    color: var(--muted);
+    text-decoration-color: var(--muted);
+  }
+
+  /* ---------- THANK YOU FULLSCREEN ---------- */
+  .thankyou{
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background:
+      radial-gradient(1200px 800px at 20% 10%, #16234a 0%, transparent 60%),
+      radial-gradient(1000px 700px at 90% 90%, #16382e 0%, transparent 55%),
+      var(--bg);
+    opacity: 0;
+    pointer-events: none;
+    transform: scale(1.02);
+    transition: opacity .45s ease, transform .45s ease;
+  }
+  .thankyou.show{
+    opacity:1;
+    pointer-events:auto;
+    transform: scale(1);
+  }
+  .thankyou-inner{
+    text-align:center;
+    padding: 20px;
+    max-width: 440px;
+  }
+  .check-circle{
+    width: 96px; height:96px;
+    margin: 0 auto 26px;
+    border-radius:50%;
+    background: linear-gradient(145deg, #1a3d30, #0f2018);
+    border: 1px solid rgba(51,214,166,0.4);
+    display:flex; align-items:center; justify-content:center;
+    box-shadow: 0 0 0 0 rgba(51,214,166,0.4);
+    animation: check-pop .6s cubic-bezier(.34,1.56,.64,1) both, glow-pulse 2.4s ease-in-out .6s infinite;
+  }
+  @keyframes check-pop{
+    0%{ transform: scale(0.4); opacity:0; }
+    100%{ transform: scale(1); opacity:1; }
+  }
+  @keyframes glow-pulse{
+    0%,100%{ box-shadow: 0 0 0 0 rgba(51,214,166,0.25); }
+    50%{ box-shadow: 0 0 0 14px rgba(51,214,166,0); }
+  }
+  .check-circle svg{
+    width:44px; height:44px;
+    stroke: var(--teal);
+    stroke-width: 2.4;
+    stroke-dasharray: 30;
+    stroke-dashoffset: 30;
+    animation: draw-check .5s ease .35s forwards;
+  }
+  @keyframes draw-check{ to{ stroke-dashoffset: 0; } }
+
+  .thankyou h2{
+    font-size: 26px;
+    margin: 0 0 10px;
+  }
+  .thankyou p{
+    color: var(--muted);
+    font-size: 14.5px;
+    line-height:1.6;
+    margin: 0 0 30px;
+  }
+  .thankyou .submit-btn{
+    max-width: 260px;
+    margin: 0 auto;
+  }
+
+  /* ---------- CHIEF PANEL / PIN MODAL ---------- */
+  .modal-backdrop{
+    position: fixed;
+    inset:0;
+    background: rgba(4,7,14,0.72);
+    backdrop-filter: blur(3px);
+    z-index: 60;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    opacity:0;
+    pointer-events:none;
+    transition: opacity .25s ease;
+    padding: 20px;
+  }
+  .modal-backdrop.show{ opacity:1; pointer-events:auto; }
+
+  .modal-card{
+    width: 100%;
+    max-width: 360px;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 26px;
+    transform: translateY(10px);
+    transition: transform .25s ease;
+  }
+  .modal-backdrop.show .modal-card{ transform: translateY(0); }
+
+  .modal-card h3{ margin: 0 0 6px; font-size: 17px; }
+  .modal-card p{ margin:0 0 16px; color: var(--muted); font-size: 13px; line-height:1.5; }
+
+  .modal-card input{
+    width:100%;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px 14px;
+    color: var(--text);
+    font-size: 16px;
+    letter-spacing: 0.2em;
+    text-align:center;
+    font-family: inherit;
+    margin-bottom: 14px;
+  }
+  .modal-card input:focus{ outline:none; border-color: var(--teal); }
+
+  .modal-error{
+    color: var(--red);
+    font-size: 12.5px;
+    margin: -6px 0 12px;
+    opacity:0;
+    transition: opacity .2s ease;
+  }
+  .modal-error.show{ opacity:1; }
+
+  .modal-actions{ display:flex; gap:10px; }
+  .modal-actions button{
+    flex:1;
+    padding: 11px;
+    border-radius: 11px;
+    font-family: inherit;
+    font-size: 13.5px;
+    font-weight:600;
+    cursor:pointer;
+    border: 1px solid var(--line);
+  }
+  .modal-cancel{ background: transparent; color: var(--muted); }
+  .modal-confirm{ background: linear-gradient(135deg, var(--teal), #24b58c); color:#06120e; border:none; }
+
+  /* ---------- CHIEF DASHBOARD ---------- */
+  .chief-panel{
+    position: fixed;
+    inset:0;
+    background: var(--bg);
+    z-index: 55;
+    overflow-y: auto;
+    opacity:0;
+    pointer-events:none;
+    transform: translateY(12px);
+    transition: opacity .3s ease, transform .3s ease;
+  }
+  .chief-panel.show{ opacity:1; pointer-events:auto; transform: translateY(0); }
+
+  .chief-wrap{ max-width: 720px; margin:0 auto; padding: 40px 20px 60px; }
+
+  .chief-header{
+    display:flex; align-items:center; justify-content:space-between;
+    margin-bottom: 26px;
+    gap: 12px;
+  }
+  .chief-header h2{ margin:0; font-size: 22px; }
+  .chief-header span{ color: var(--muted); font-size: 13px; }
+
+  .close-btn{
+    background: var(--panel);
+    border: 1px solid var(--line);
+    color: var(--text);
+    width: 38px; height:38px;
+    border-radius: 11px;
+    cursor:pointer;
+    display:flex; align-items:center; justify-content:center;
+    flex-shrink:0;
+  }
+  .close-btn svg{ width:18px; height:18px; stroke: var(--text); }
+
+  .eval-entry{
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 18px 20px;
+    margin-bottom: 12px;
+  }
+  .eval-top{
+    display:flex; justify-content:space-between; align-items:flex-start;
+    gap: 10px; margin-bottom: 10px;
+  }
+  .eval-name{ font-weight:600; font-size: 15px; }
+  .eval-date{ color: var(--muted); font-size: 12px; }
+  .eval-avg{
+    font-family:'Space Grotesk', sans-serif;
+    font-weight:700;
+    color: var(--gold-2);
+    font-size: 15px;
+    white-space:nowrap;
+  }
+  .eval-scores{
+    display:flex; flex-wrap:wrap; gap: 8px;
+    margin-bottom: 8px;
+  }
+  .eval-score-tag{
+    font-size: 12px;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 4px 9px;
+    color: var(--muted);
+  }
+  .eval-score-tag b{ color: var(--text); }
+  .eval-comment{
+    font-size: 13px;
+    color: #b9c2da;
+    line-height:1.5;
+    border-top: 1px solid var(--line);
+    padding-top: 10px;
+    margin-top: 4px;
+  }
+  .empty-state{
+    text-align:center;
+    color: var(--muted);
+    font-size: 13.5px;
+    padding: 60px 20px;
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    *{ animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+
+  <div class="call-header">
+    <div class="ring-wrap">
+      <div class="phone-core">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/>
+        </svg>
+      </div>
+    </div>
+    <div class="eyebrow">Оценка качества обзвона</div>
+    <h1>Как прошёл звонок?</h1>
+    <p>Оцените работу рекрутёра, который вам позвонил — от одной звезды до пяти по каждому критерию. Оценка анонимна для рекрутёра.</p>
+  </div>
+
+  <div class="meta-row">
+    <div class="field">
+      <label for="operator">Имя рекрутёра</label>
+      <input type="text" id="operator" placeholder="Кто вам звонил?">
+    </div>
+  </div>
+
+  <div class="criteria" id="criteria">
+    <!-- criteria cards injected by JS -->
+  </div>
+
+  <div class="summary">
+    <div class="gauge" id="gauge" style="--pct:0">
+      <div class="gauge-value" id="gaugeValue">—<br><small>из 5</small></div>
+    </div>
+    <div class="summary-text">
+      <h3>Итоговая оценка</h3>
+      <p id="verdict">Поставьте оценки по всем критериям, чтобы увидеть итог.</p>
+    </div>
+  </div>
+
+  <div class="comment-field">
+    <label for="comment">Комментарий (необязательно)</label>
+    <textarea id="comment" placeholder="Что стоит отметить или улучшить в этом звонке?"></textarea>
+  </div>
+
+  <button class="submit-btn" id="submitBtn" disabled>Сохранить оценку</button>
+
+  <div class="footer-link">
+    <button id="chiefLinkBtn" type="button">Для руководителей</button>
+  </div>
+
+</div>
+
+<!-- FULLSCREEN THANK YOU -->
+<div class="thankyou" id="thankyou">
+  <div class="thankyou-inner">
+    <div class="check-circle">
+      <svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 6L9 17l-5-5"/>
+      </svg>
+    </div>
+    <h2>Спасибо, что оценили нас!</h2>
+    <p>Ваша оценка сохранена и учтена. Она будет доступна только руководителям.</p>
+    <button class="submit-btn" id="newRatingBtn" type="button">Оценить ещё один звонок</button>
+  </div>
+</div>
+
+<!-- LOGIN MODAL -->
+<div class="modal-backdrop" id="pinModal">
+  <div class="modal-card">
+    <h3>Доступ руководителя</h3>
+    <p>Раздел доступен только chief и dep.chief. Войдите под своим логином.</p>
+    <input type="email" id="loginEmail" placeholder="Email" style="text-align:left; letter-spacing:normal; margin-bottom:10px;">
+    <input type="password" id="loginPassword" placeholder="Пароль" style="text-align:left; letter-spacing:normal;">
+    <div class="modal-error" id="pinError">Неверный email или пароль</div>
+    <div class="modal-actions">
+      <button class="modal-cancel" id="pinCancel" type="button">Отмена</button>
+      <button class="modal-confirm" id="pinConfirm" type="button">Войти</button>
+    </div>
+  </div>
+</div>
+
+<!-- CHIEF DASHBOARD -->
+<div class="chief-panel" id="chiefPanel">
+  <div class="chief-wrap">
+    <div class="chief-header">
+      <div>
+        <h2>Сохранённые оценки</h2>
+        <span id="chiefCount">0 записей</span>
+      </div>
+      <button class="close-btn" id="chiefCloseBtn" type="button" title="Выйти и закрыть">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 6L6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+    <div id="chiefList"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast">
+  <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M20 6L9 17l-5-5"/>
+  </svg>
+  <span>Оценка сохранена</span>
+</div>
+
+<script>
+const CRITERIA = [
+  {
+    key: 'adequacy',
+    title: 'Адекватность',
+    hint: 'Спокойствие, корректная реакция на ситуацию',
+    icon: '<circle cx="12" cy="12" r="9"/><path d="M9 10h.01M15 10h.01M8 15c1.2 1.2 2.6 1.8 4 1.8s2.8-.6 4-1.8"/>'
+  },
+  {
+    key: 'politeness',
+    title: 'Вежливость',
+    hint: 'Тон общения, уважительное отношение к собеседнику',
+    icon: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 1 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/>'
+  },
+  {
+    key: 'clarity',
+    title: 'Понятность информации',
+    hint: 'Чёткость объяснений, отсутствие путаницы',
+    icon: '<path d="M12 20h9M4 20h1M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8z"/><path d="M8 20v-3a4 4 0 0 1 4-4 4 4 0 0 1 4 4v3"/>'
+  }
+];
+
+const LABELS = ['Плохо', 'Слабо', 'Средне', 'Хорошо', 'Отлично'];
+
+const ratings = {};
+const container = document.getElementById('criteria');
+
+CRITERIA.forEach(crit => {
+  ratings[crit.key] = 0;
+
+  const card = document.createElement('div');
+  card.className = 'crit-card';
+  card.id = 'card-' + crit.key;
+
+  card.innerHTML = `
+    <div class="crit-top">
+      <div class="crit-title">
+        <div class="crit-icon">
+          <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7">${crit.icon}</svg>
+        </div>
+        <div>
+          <h3>${crit.title}</h3>
+          <span>${crit.hint}</span>
+        </div>
+      </div>
+      <div class="crit-label-tag" id="tag-${crit.key}"></div>
+    </div>
+    <div class="stars" id="stars-${crit.key}"></div>
+  `;
+
+  container.appendChild(card);
+
+  const starsWrap = card.querySelector('.stars');
+  for (let i = 1; i <= 5; i++) {
+    const star = document.createElement('div');
+    star.className = 'star';
+    star.dataset.value = i;
+    star.innerHTML = `<svg viewBox="0 0 24 24" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M12 2.5l2.9 6.6 7.1.7-5.4 4.7 1.6 7-6.2-3.7-6.2 3.7 1.6-7-5.4-4.7 7.1-.7z"/>
+    </svg>`;
+    star.addEventListener('click', () => setRating(crit.key, i));
+    star.addEventListener('mouseenter', () => previewRating(crit.key, i));
+    star.addEventListener('mouseleave', () => previewRating(crit.key, ratings[crit.key]));
+    starsWrap.appendChild(star);
+  }
+});
+
+function previewRating(key, value){
+  const stars = document.querySelectorAll(`#stars-${key} .star`);
+  stars.forEach(s => {
+    s.classList.toggle('filled', Number(s.dataset.value) <= value);
+  });
+}
+
+function setRating(key, value){
+  const alreadyValue = ratings[key];
+  ratings[key] = value;
+  previewRating(key, value);
+
+  const tag = document.getElementById('tag-' + key);
+  tag.textContent = LABELS[value - 1];
+  tag.classList.add('show');
+
+  document.getElementById('card-' + key).classList.add('rated');
+
+  // pop animation on the clicked/final star
+  const stars = document.querySelectorAll(`#stars-${key} .star`);
+  stars.forEach(s => s.classList.remove('pop'));
+  const target = stars[value - 1];
+  target.classList.add('pop');
+  target.addEventListener('animationend', () => target.classList.remove('pop'), { once: true });
+
+  updateSummary();
+}
+
+function updateSummary(){
+  const values = Object.values(ratings);
+  const answered = values.filter(v => v > 0);
+  const gauge = document.getElementById('gauge');
+  const gaugeValue = document.getElementById('gaugeValue');
+  const verdict = document.getElementById('verdict');
+  const submitBtn = document.getElementById('submitBtn');
+
+  if (answered.length === 0) {
+    gauge.style.setProperty('--pct', 0);
+    gaugeValue.innerHTML = '—<br><small>из 5</small>';
+    verdict.textContent = 'Поставьте оценки по всем критериям, чтобы увидеть итог.';
+    submitBtn.disabled = true;
+    return;
+  }
+
+  const avg = answered.reduce((a,b) => a+b, 0) / answered.length;
+  const pct = (avg / 5) * 100;
+  gauge.style.setProperty('--pct', pct.toFixed(1));
+  gaugeValue.innerHTML = avg.toFixed(1) + '<br><small>из 5</small>';
+
+  let verdictText;
+  if (avg >= 4.5) verdictText = 'Отличный звонок — можно брать за образец.';
+  else if (avg >= 3.5) verdictText = 'Хороший звонок, есть мелочи для роста.';
+  else if (avg >= 2.5) verdictText = 'Средний уровень — стоит разобрать вместе с оператором.';
+  else verdictText = 'Звонок требует внимания и обратной связи.';
+
+  verdict.innerHTML = `<span class="verdict">${avg.toFixed(1)} / 5</span> — ${verdictText}`;
+
+  submitBtn.disabled = values.filter(v => v > 0).length < CRITERIA.length;
+}
+
+// ============================================================
+// FIREBASE НАСТРОЙКА
+// Вставьте сюда конфиг вашего проекта из Firebase Console
+// (Project settings → General → Your apps → SDK setup and configuration)
+// ============================================================
+const firebaseConfig = {
+  apiKey: "AIzaSyB5j3h5pdS4_taR7efn3D3928dofadnTg0",
+  authDomain: "call-rating.firebaseapp.com",
+  projectId: "call-rating",
+  storageBucket: "call-rating.firebasestorage.app",
+  messagingSenderId: "6476497941",
+  appId: "1:6476497941:web:6fe2741049a6618523fa1c"
+};
+
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.firestore();
+
+// ---------- SAVE + THANK YOU SCREEN ----------
+function resetForm(){
+  CRITERIA.forEach(crit => {
+    ratings[crit.key] = 0;
+    previewRating(crit.key, 0);
+    document.getElementById('tag-' + crit.key).classList.remove('show');
+    document.getElementById('card-' + crit.key).classList.remove('rated');
+  });
+  document.getElementById('operator').value = '';
+  document.getElementById('comment').value = '';
+  updateSummary();
+}
+
+document.getElementById('submitBtn').addEventListener('click', async () => {
+  const submitBtn = document.getElementById('submitBtn');
+  const name = document.getElementById('operator').value.trim() || 'Без имени';
+  const comment = document.getElementById('comment').value.trim();
+  const scores = { ...ratings };
+  const submissionAvg = Object.values(scores).reduce((a,b) => a+b, 0) / CRITERIA.length;
+
+  const slug = slugify(name);
+  const recruiterRef = db.collection('recruiters').doc(slug);
+
+  submitBtn.disabled = true;
+  submitBtn.textContent = 'Сохраняем…';
+
+  try {
+    // set(..., {merge:true}) + increment создаёт документ, если его нет,
+    // либо атомарно прибавляет к существующим суммам — без гонок при
+    // одновременных оценках от разных людей. Суммы передаём вложенным
+    // объектом (не строкой "totals.key"), иначе merge создаёт поле
+    // с точкой в названии вместо настоящей вложенной структуры.
+    const totalsUpdate = {};
+    CRITERIA.forEach(c => {
+      totalsUpdate[c.key] = firebase.firestore.FieldValue.increment(scores[c.key]);
+    });
+
+    const updateData = {
+      name,
+      count: firebase.firestore.FieldValue.increment(1),
+      lastDate: firebase.firestore.FieldValue.serverTimestamp(),
+      totals: totalsUpdate
+    };
+
+    await recruiterRef.set(updateData, { merge: true });
+
+    // отдельная запись каждой оценки — для истории и комментариев,
+    // видна только руководителям внутри карточки рекрутёра
+    await recruiterRef.collection('submissions').add({
+      scores,
+      comment,
+      avg: Number(submissionAvg.toFixed(2)),
+      date: firebase.firestore.FieldValue.serverTimestamp()
+    });
+
+    document.getElementById('thankyou').classList.add('show');
+  } catch (err) {
+    console.error('Не удалось сохранить оценку', err);
+    alert('Не получилось сохранить оценку. Проверьте подключение и настройки Firebase.');
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Сохранить оценку';
+  }
+});
+
+function slugify(str){
+  const s = str.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_+|_+$/g, '');
+  return s || 'bez_imeni';
+}
+
+document.getElementById('newRatingBtn').addEventListener('click', () => {
+  document.getElementById('thankyou').classList.remove('show');
+  resetForm();
+});
+
+// ---------- CHIEF ACCESS (Firebase Auth login) ----------
+const pinModal = document.getElementById('pinModal');
+const loginEmail = document.getElementById('loginEmail');
+const loginPassword = document.getElementById('loginPassword');
+const pinError = document.getElementById('pinError');
+const chiefPanel = document.getElementById('chiefPanel');
+
+document.getElementById('chiefLinkBtn').addEventListener('click', () => {
+  loginEmail.value = '';
+  loginPassword.value = '';
+  pinError.classList.remove('show');
+  pinModal.classList.add('show');
+  setTimeout(() => loginEmail.focus(), 150);
+});
+
+document.getElementById('pinCancel').addEventListener('click', () => {
+  pinModal.classList.remove('show');
+});
+
+loginPassword.addEventListener('keydown', e => {
+  if (e.key === 'Enter') document.getElementById('pinConfirm').click();
+});
+
+document.getElementById('pinConfirm').addEventListener('click', async () => {
+  const confirmBtn = document.getElementById('pinConfirm');
+  pinError.classList.remove('show');
+  confirmBtn.disabled = true;
+  try {
+    await auth.signInWithEmailAndPassword(loginEmail.value.trim(), loginPassword.value);
+    pinModal.classList.remove('show');
+    await openChiefPanel();
+  } catch (err) {
+    console.error(err);
+    pinError.textContent = 'Неверный email или пароль';
+    pinError.classList.add('show');
+  } finally {
+    confirmBtn.disabled = false;
+  }
+});
+
+document.getElementById('chiefCloseBtn').addEventListener('click', () => {
+  chiefPanel.classList.remove('show');
+  auth.signOut();
+});
+
+async function openChiefPanel(){
+  const listEl = document.getElementById('chiefList');
+  const countEl = document.getElementById('chiefCount');
+  listEl.innerHTML = '<div class="empty-state">Загрузка…</div>';
+  chiefPanel.classList.add('show');
+
+  try {
+    // Правила Firestore пропустят этот запрос только если у текущего
+    // пользователя роль Chief.Recruit или Dep.Chief.Recruit в коллекции roles/{uid}
+    const snapshot = await db.collection('recruiters').orderBy('lastDate', 'desc').get();
+
+    if (snapshot.empty) {
+      listEl.innerHTML = '<div class="empty-state">Пока нет сохранённых оценок.</div>';
+      countEl.textContent = '0 рекрутёров';
+      return;
+    }
+
+    const recruiters = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    countEl.textContent = recruiters.length + (recruiters.length === 1 ? ' рекрутёр' : ' рекрутёров');
+
+    // подтягиваем несколько последних комментариев по каждому рекрутёру параллельно
+    const withComments = await Promise.all(recruiters.map(async r => {
+      let comments = [];
+      try {
+        const subSnap = await db.collection('recruiters').doc(r.id)
+          .collection('submissions').orderBy('date', 'desc').limit(3).get();
+        comments = subSnap.docs.map(d => d.data()).filter(s => s.comment);
+      } catch (e) { /* нет доступа к подколлекции — пропускаем */ }
+      return { ...r, comments };
+    }));
+
+    listEl.innerHTML = withComments.map(r => {
+      const dt = r.lastDate && r.lastDate.toDate ? r.lastDate.toDate() : new Date();
+      const dateStr = dt.toLocaleDateString('ru-RU', { day: '2-digit', month: 'short', year: 'numeric' }) +
+                      ', ' + dt.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+      const count = r.count || 0;
+      const totals = r.totals || {};
+      const scoreTags = CRITERIA.map(c => {
+        const avgC = count > 0 ? (totals[c.key] || 0) / count : 0;
+        return `<div class="eval-score-tag">${c.title}: <b>${avgC.toFixed(1)}/5</b></div>`;
+      }).join('');
+      const overallAvg = count > 0
+        ? CRITERIA.reduce((sum, c) => sum + ((totals[c.key] || 0) / count), 0) / CRITERIA.length
+        : 0;
+      const commentsHtml = r.comments.length
+        ? r.comments.map(c => `<div class="eval-comment">${escapeHtml(c.comment)}</div>`).join('')
+        : '';
+      return `
+        <div class="eval-entry">
+          <div class="eval-top">
+            <div>
+              <div class="eval-name">${escapeHtml(r.name)}</div>
+              <div class="eval-date">${count} ${count === 1 ? 'оценка' : 'оценок'} · последняя ${dateStr}</div>
+            </div>
+            <div class="eval-avg">${overallAvg.toFixed(1)} / 5</div>
+          </div>
+          <div class="eval-scores">${scoreTags}</div>
+          ${commentsHtml}
+        </div>
+      `;
+    }).join('');
+
+  } catch (err) {
+    listEl.innerHTML = '<div class="empty-state">Нет доступа или не удалось загрузить оценки.<br>Проверьте, что для этого аккаунта задана роль Chief.Recruit/Dep.Chief.Recruit.</div>';
+    console.error(err);
+  }
+}
+
+function escapeHtml(str){
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+</script>
+
+</body>
+</html>
